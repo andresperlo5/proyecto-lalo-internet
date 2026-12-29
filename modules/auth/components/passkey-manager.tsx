@@ -11,29 +11,55 @@ interface Passkey {
 }
 
 export default function PasskeyManager() {
-  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [eligible, setEligible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function loadPasskeys() {
-    try {
-      setLoading(true);
+  useEffect(() => {
+    async function checkDevice() {
+      try {
+        const isMobile =
+          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-      const result = await authClient.passkey.listUserPasskeys();
+        const isInstalledPWA =
+          window.matchMedia("(display-mode: standalone)").matches ||
+          (navigator as Navigator & { standalone?: boolean }).standalone ===
+            true;
 
-      if (result.error) {
-        throw new Error(result.error.message);
+        const hasPasskeySupport =
+          !!window.PublicKeyCredential &&
+          typeof window.PublicKeyCredential
+            .isUserVerifyingPlatformAuthenticatorAvailable === "function" &&
+          (await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+
+        if (!isMobile || !isInstalledPWA || !hasPasskeySupport) {
+          setEligible(false);
+          setLoading(false);
+          return;
+        }
+
+        setEligible(true);
+
+        const result = await authClient.passkey.listUserPasskeys();
+
+        if (result.error) {
+          throw new Error(result.error.message);
+        }
+
+        setPasskeys((result.data ?? []) as Passkey[]);
+      } catch {
+        setError("No se pudieron consultar tus dispositivos registrados.");
+      } finally {
+        setLoading(false);
       }
-
-      setPasskeys((result.data ?? []) as Passkey[]);
-    } catch {
-      setError("No se pudieron consultar tus dispositivos registrados.");
-    } finally {
-      setLoading(false);
     }
-  }
+
+    void checkDevice();
+  }, []);
 
   async function handleRegister() {
     setError("");
@@ -49,8 +75,16 @@ export default function PasskeyManager() {
         throw new Error(result.error.message);
       }
 
+      const updated = await authClient.passkey.listUserPasskeys();
+
+      if (updated.error) {
+        throw new Error(updated.error.message);
+      }
+
+      const registered = (updated.data ?? []) as Passkey[];
+
+      setPasskeys(registered);
       setMessage("¡Tu Passkey se registró correctamente!");
-      await loadPasskeys();
     } catch (error) {
       setError(
         error instanceof Error
@@ -62,9 +96,15 @@ export default function PasskeyManager() {
     }
   }
 
-  useEffect(() => {
-    void loadPasskeys();
-  }, []);
+  // No mostrar nada fuera de una PWA móvil compatible.
+  if (!eligible || loading) {
+    return null;
+  }
+
+  // Si ya tiene una Passkey, ocultar toda la sección.
+  if (passkeys.length > 0) {
+    return null;
+  }
 
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
@@ -93,34 +133,14 @@ export default function PasskeyManager() {
           </h3>
         </div>
 
-        {loading ? (
-          <p className="mt-4 text-sm text-slate-500">
-            Consultando dispositivos...
-          </p>
-        ) : passkeys.length > 0 ? (
-          <div className="mt-4 space-y-3">
-            {passkeys.map((passkey) => (
-              <div
-                key={passkey.id}
-                className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"
-              >
-                <Fingerprint className="h-5 w-5 text-blue-600" />
-                <span className="text-sm font-medium text-slate-700">
-                  {passkey.name || "Passkey registrada"}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-3 text-sm text-slate-500">
-            Todavía no registraste ningún dispositivo.
-          </p>
-        )}
+        <p className="mt-3 text-sm text-slate-500">
+          Todavía no registraste ningún dispositivo.
+        </p>
 
         <button
           type="button"
           onClick={handleRegister}
-          disabled={registering || loading}
+          disabled={registering}
           className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {registering ? (
