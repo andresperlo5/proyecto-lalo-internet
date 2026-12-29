@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Fingerprint, ShieldCheck, LoaderCircle } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
+
+interface Passkey {
+  id: string;
+  name?: string | null;
+  createdAt?: Date | string;
+}
+
+export default function PasskeyManager() {
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [registering, setRegistering] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadPasskeys() {
+    try {
+      setLoading(true);
+
+      const result = await authClient.passkey.listUserPasskeys();
+
+      if (result.error) {
+        throw new Error(result.error.message);
+      }
+
+      setPasskeys((result.data ?? []) as Passkey[]);
+    } catch {
+      setError("No se pudieron consultar tus dispositivos registrados.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRegister() {
+    setError("");
+    setMessage("");
+    setRegistering(true);
+
+    try {
+      const result = await authClient.passkey.addPasskey({
+        name: "Lalo Internet - mi dispositivo",
+      });
+
+      if (result.error) {
+        throw new Error(result.error.message);
+      }
+
+      setMessage("¡Tu Passkey se registró correctamente!");
+      await loadPasskeys();
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo registrar la Passkey.",
+      );
+    } finally {
+      setRegistering(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadPasskeys();
+  }, []);
+
+  return (
+    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="flex items-start gap-4">
+        <div className="rounded-xl bg-blue-50 p-3">
+          <Fingerprint className="h-7 w-7 text-blue-600" />
+        </div>
+
+        <div className="flex-1">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Seguridad y acceso
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Registrá tu huella, reconocimiento facial o PIN para ingresar de
+            forma segura.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-xl border border-slate-200 p-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-emerald-600" />
+          <h3 className="font-medium text-slate-800">
+            Dispositivos registrados
+          </h3>
+        </div>
+
+        {loading ? (
+          <p className="mt-4 text-sm text-slate-500">
+            Consultando dispositivos...
+          </p>
+        ) : passkeys.length > 0 ? (
+          <div className="mt-4 space-y-3">
+            {passkeys.map((passkey) => (
+              <div
+                key={passkey.id}
+                className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"
+              >
+                <Fingerprint className="h-5 w-5 text-blue-600" />
+                <span className="text-sm font-medium text-slate-700">
+                  {passkey.name || "Passkey registrada"}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">
+            Todavía no registraste ningún dispositivo.
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={handleRegister}
+          disabled={registering || loading}
+          className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {registering ? (
+            <LoaderCircle className="h-5 w-5 animate-spin" />
+          ) : (
+            <Fingerprint className="h-5 w-5" />
+          )}
+
+          {registering ? "Registrando..." : "Registrar huella o Passkey"}
+        </button>
+
+        {message && <p className="mt-3 text-sm text-emerald-600">{message}</p>}
+
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      </div>
+    </section>
+  );
+}

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import Navbar from "@/components/navbar";
+import PasskeyManager from "@/modules/auth/components/passkey-manager";
 
 export const instant = false;
 
@@ -75,6 +76,7 @@ export default async function DashboardPage() {
             </div>
           </div>
         </section>
+        <PasskeyManager />
       </main>
     </div>
   );
