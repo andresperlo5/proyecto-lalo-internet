@@ -20,9 +20,66 @@ import { prisma } from "@/lib/prisma";
 
 export default function CustomersPage() {
   return (
-    <Suspense fallback={<p>Cargando clientes...</p>}>
+    <Suspense fallback={<CustomersLoading />}>
       <CustomersContent />
     </Suspense>
+  );
+}
+
+function CustomersLoading() {
+  return (
+    <main
+      className="min-h-screen bg-slate-50"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      {/* Encabezado de carga */}
+      <header className="border-b border-slate-200 bg-white px-6 py-5">
+        <div className="mx-auto flex max-w-7xl items-center gap-3">
+          <img
+            src="/icon.png"
+            alt="Lalo Internet"
+            className="h-12 w-12 animate-pulse rounded-xl object-contain"
+          />
+
+          <div>
+            <h2 className="font-bold text-[#102B50]">Lalo Internet</h2>
+            <p className="text-xs text-slate-500">Preparando tu portal...</p>
+          </div>
+        </div>
+      </header>
+
+      {/* Skeleton */}
+      <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="space-y-3">
+          <div className="h-4 w-28 animate-pulse rounded bg-slate-200" />
+          <div className="h-9 w-48 animate-pulse rounded-lg bg-slate-200" />
+          <div className="h-4 w-64 max-w-full animate-pulse rounded bg-slate-200" />
+        </div>
+
+        <div className="h-20 w-full animate-pulse rounded-xl bg-slate-200" />
+
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="space-y-3 border-b border-slate-100 p-6">
+            <div className="h-5 w-44 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 w-64 max-w-full animate-pulse rounded bg-slate-100" />
+          </div>
+
+          <div className="space-y-5 p-6">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div key={index} className="flex items-center gap-4">
+                <div className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-slate-200" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-40 max-w-full animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-56 max-w-full animate-pulse rounded bg-slate-100" />
+                </div>
+                <div className="hidden h-8 w-20 animate-pulse rounded-lg bg-slate-100 sm:block" />
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </main>
   );
 }
 
