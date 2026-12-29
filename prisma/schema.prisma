@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -22,21 +21,35 @@ model User {
   banReason  String?
   banExpires DateTime?
 
+  // Better Auth
   sessions Session[]
   accounts Account[]
   passkeys Passkey[]
-  customer Customer?
+
+  // Relación con el abonado (cuenta de acceso)
+  customer Customer? @relation("CustomerAccount")
+
+  // Auditoría de quién creó el registro comercial del abonado
+  registeredCustomers Customer[] @relation("CustomerCreatedBy")
+
+  // Contrataciones y visitas técnicas
+  salesOrders         ServiceOrder[]     @relation("ServiceOrderSeller")
+  assignedServiceOrders ServiceOrder[]   @relation("AssignedTechnician")
+  installationVisits InstallationVisit[] @relation("TechnicianVisits")
+
+  // Comisiones que recibe este usuario
+  receivedCommissions Commission[] @relation("CommissionRecipient")
 }
 
 model Session {
-  id        String   @id
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
   impersonatedBy String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -85,7 +98,7 @@ model Passkey {
   deviceType   String
   backedUp     Boolean
   transports   String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime?
   aaguid       String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -94,15 +107,167 @@ model Passkey {
 }
 
 model Customer {
-  id        String   @id @default(cuid())
+  id        String @id @default(cuid())
   firstName String
   lastName  String
-  email     String?
-  phone     String?
-  address   String?
+
+  dni     String?
+  cuil    String? @unique
+  email String @unique
+
+  // Conservamos el teléfono anterior durante la migración
+  phone            String?
+  phoneCountryCode String?
+  phoneNumber      String?
+  address String?
+
+  // Estado comercial del abonado
+  status CustomerStatus @default(ACTIVE)
+
+  // Cuenta de acceso del abonado; puede no existir todavía
+  userId String? @unique
+  user   User?   @relation("CustomerAccount", fields: [userId], references: [id], onDelete: SetNull)
+
+  // Usuario que creó el registro del abonado
+  createdById   String?
+  createdBy     User?   @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdByRole String?
+
+  // Historial de contrataciones del abonado
+  serviceOrders ServiceOrder[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  userId String? @unique
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  @@index([lastName, firstName])
+  @@index([status])
+}
+
+model ServiceOrder {
+  id String @id @default(cuid())
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // Usuario que consiguió y registró esta contratación.
+  // La comisión, si corresponde, se atribuye a este usuario.
+  sellerId String
+  seller   User   @relation("ServiceOrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+
+  // Técnico actualmente asignado para gestionar la instalación
+  assignedTechnicianId String?
+  assignedTechnician   User?   @relation("AssignedTechnician", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
+
+  contractType ContractType @default(NEW)
+  status       ServiceOrderStatus @default(PENDING_INSTALLATION)
+
+  // Se determina al crear la contratación según el historial de bajas.
+  // Una reactivación dentro de los seis meses no genera comisión.
+  commissionEligible Boolean @default(true)
+
+  requestedAt DateTime @default(now())
+  scheduledAt DateTime?
+  installedAt DateTime?
+  closedAt    DateTime?
+
+  cancellationReason String?
+  notes               String?
+
+  visits     InstallationVisit[]
+  commission Commission?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([sellerId, status])
+  @@index([assignedTechnicianId, status])
+  @@index([status, requestedAt])
+}
+
+model InstallationVisit {
+  id String @id @default(cuid())
+
+  serviceOrderId String
+  serviceOrder   ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Restrict)
+
+  // Técnico que efectivamente realizó esta visita
+  technicianId String
+  technician   User   @relation("TechnicianVisits", fields: [technicianId], references: [id], onDelete: Restrict)
+
+  scheduledAt DateTime?
+  visitedAt   DateTime @default(now())
+
+  result InstallationVisitResult
+
+  // Motivo si no se pudo instalar o hay que volver
+  reason String?
+  notes  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([serviceOrderId, visitedAt])
+  @@index([technicianId, visitedAt])
+}
+
+model Commission {
+  id String @id @default(cuid())
+
+  // Una comisión como máximo por orden de contratación.
+  // Una nueva contratación legítima tendrá otra ServiceOrder.
+  serviceOrderId String       @unique
+  serviceOrder   ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Restrict)
+
+  recipientId String
+  recipient   User   @relation("CommissionRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  amount   Decimal @db.Decimal(12, 2)
+  currency String  @default("ARS")
+
+  status CommissionStatus @default(PENDING)
+
+  activatedAt DateTime
+  approvedAt  DateTime?
+  paidAt      DateTime?
+
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([recipientId, status])
+  @@index([status, activatedAt])
+}
+
+enum CustomerStatus {
+  ACTIVE
+  SUSPENDED
+  DISCHARGED
+}
+
+enum ContractType {
+  NEW
+  REACTIVATION
+}
+
+enum ServiceOrderStatus {
+  PENDING_INSTALLATION
+  ASSIGNED
+  INSTALLATION_SCHEDULED
+  REQUIRES_NEW_VISIT
+  INSTALLED
+  NOT_INSTALLED
+  CANCELLED
+}
+
+enum InstallationVisitResult {
+  INSTALLED
+  REQUIRES_NEW_VISIT
+  NOT_INSTALLED
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
 }

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import {
   Users,
   Wifi,
@@ -138,7 +139,32 @@ export default async function AdminDashboardPage() {
               {stats.map((stat) => {
                 const Icon = stat.icon;
 
-                return (
+                return stat.title === "Clientes" ? (
+                  <Link
+                    key={stat.title}
+                    href="/dashboard/admin/customers"
+                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-md cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className={`rounded-xl p-3 ${stat.bg}`}>
+                        <Icon className={`h-6 w-6 ${stat.color}`} />
+                      </div>
+                      <ArrowUpRight className="h-5 w-5 text-slate-300" />
+                    </div>
+
+                    <p className="mt-5 text-sm font-medium text-slate-500">
+                      {stat.title}
+                    </p>
+
+                    <p className="mt-1 text-3xl font-bold text-slate-900">
+                      {stat.value}
+                    </p>
+
+                    <p className="mt-2 text-xs text-slate-400">
+                      {stat.description}
+                    </p>
+                  </Link>
+                ) : (
                   <article
                     key={stat.title}
                     className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
@@ -147,7 +173,6 @@ export default async function AdminDashboardPage() {
                       <div className={`rounded-xl p-3 ${stat.bg}`}>
                         <Icon className={`h-6 w-6 ${stat.color}`} />
                       </div>
-
                       <ArrowUpRight className="h-5 w-5 text-slate-300" />
                     </div>
 
