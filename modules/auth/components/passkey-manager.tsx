@@ -16,6 +16,7 @@ export default function PasskeyManager() {
   const [registering, setRegistering] = useState(false);
   const [passkeys, setPasskeys] = useState<Passkey[]>([]);
   const [error, setError] = useState("");
+  const [checkFailed, setCheckFailed] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function PasskeyManager() {
 
         setPasskeys((result.data ?? []) as Passkey[]);
       } catch {
+        setCheckFailed(true);
         setError("No se pudieron consultar tus dispositivos registrados.");
       } finally {
         setLoading(false);
@@ -97,7 +99,7 @@ export default function PasskeyManager() {
   }
 
   // No mostrar nada fuera de una PWA móvil compatible.
-  if (!eligible || loading) {
+  if (!eligible || loading || checkFailed) {
     return null;
   }
 

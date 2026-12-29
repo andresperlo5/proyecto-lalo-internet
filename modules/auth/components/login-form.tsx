@@ -6,6 +6,7 @@ import { Eye, EyeOff, Fingerprint, LoaderCircle } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { usePasskeySupport } from "../hooks/use-passkey-support";
+import { useMobilePWA } from "../hooks/use-mobile-pwa";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -21,7 +22,9 @@ export default function LoginForm() {
 
   const { supported, loading } = usePasskeySupport();
 
-  const showPasskey = supported && !loading;
+  const { isMobilePWA } = useMobilePWA();
+
+  const showPasskey = isMobilePWA && supported && !loading;
   const isBusy = isPending || isPasskeyPending || isNavigating;
 
   function redirectByRole(role?: string | null) {
