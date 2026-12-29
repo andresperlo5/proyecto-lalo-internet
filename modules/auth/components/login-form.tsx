@@ -2,10 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, LoaderCircle } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
-import { useMobilePWA } from "../hooks/use-mobile-pwa";
 import { usePasskeySupport } from "../hooks/use-passkey-support";
 
 export default function LoginForm() {
@@ -16,11 +15,21 @@ export default function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isPending, setIsPending] = useState(false);
+  const [isPasskeyPending, setIsPasskeyPending] = useState(false);
 
-  const { isMobilePWA } = useMobilePWA();
   const { supported, loading } = usePasskeySupport();
 
-  const showPasskey = isMobilePWA && supported && !loading;
+  const showPasskey = supported && !loading;
+
+  function redirectByRole(role?: string | null) {
+    if (role === "ADMIN") {
+      router.replace("/dashboard/admin");
+    } else {
+      router.replace("/dashboard/customer");
+    }
+
+    router.refresh();
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,19 +49,42 @@ export default function LoginForm() {
         return;
       }
 
-      const role = result.data.user.role;
-
-      if (role === "ADMIN") {
-        router.push("/dashboard/admin");
-      } else {
-        router.push("/dashboard/customer");
-      }
-
-      router.refresh();
+      redirectByRole(result.data.user.role);
     } catch {
       setError("No se pudo iniciar sesión. Intentá nuevamente.");
     } finally {
       setIsPending(false);
+    }
+  }
+
+  async function handlePasskeyLogin() {
+    setError("");
+    setIsPasskeyPending(true);
+
+    try {
+      const result = await authClient.signIn.passkey();
+
+      if (result.error) {
+        setError(
+          "No se pudo iniciar sesión con Passkey. Verificá tu dispositivo e intentá nuevamente.",
+        );
+        return;
+      }
+
+      if (!result.data?.user) {
+        setError("No se pudo verificar tu sesión.");
+        return;
+      }
+
+      const user = result.data.user as typeof result.data.user & {
+        role?: string | null;
+      };
+
+      redirectByRole(user.role);
+    } catch {
+      setError("No se pudo iniciar sesión con huella o reconocimiento facial.");
+    } finally {
+      setIsPasskeyPending(false);
     }
   }
 
@@ -75,7 +107,7 @@ export default function LoginForm() {
           placeholder="nombre@correo.com"
           autoComplete="email"
           required
-          disabled={isPending}
+          disabled={isPending || isPasskeyPending}
           className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60"
         />
       </div>
@@ -107,7 +139,7 @@ export default function LoginForm() {
             placeholder="Ingresá tu contraseña"
             autoComplete="current-password"
             required
-            disabled={isPending}
+            disabled={isPending || isPasskeyPending}
             className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-20 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60"
           />
 
@@ -135,20 +167,42 @@ export default function LoginForm() {
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || isPasskeyPending}
         className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Ingresando..." : "Iniciar sesión"}
       </button>
 
       {showPasskey && (
-        <button
-          type="button"
-          disabled
-          className="w-full rounded-xl border border-slate-200 py-3 text-sm font-medium text-slate-500"
-        >
-          Ingresar con huella o Face ID (próximamente)
-        </button>
+        <>
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-white px-3 text-xs text-slate-400">
+                O también podés ingresar con
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handlePasskeyLogin}
+            disabled={isPending || isPasskeyPending}
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-3.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isPasskeyPending ? (
+              <LoaderCircle size={21} className="animate-spin" />
+            ) : (
+              <Fingerprint size={22} className="text-blue-600" />
+            )}
+
+            {isPasskeyPending
+              ? "Verificando identidad..."
+              : "Ingresar con huella o Face ID"}
+          </button>
+        </>
       )}
     </form>
   );
