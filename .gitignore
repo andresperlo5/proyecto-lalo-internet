@@ -1,5 +1,26 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+# Configuraciones locales de asistentes IA
+.agents/
+.claude/
+.windsurf/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Dependencias y builds
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Archivos locales
+.DS_Store
+Thumbs.db
+
 # dependencies
 /node_modules
 /.pnp
