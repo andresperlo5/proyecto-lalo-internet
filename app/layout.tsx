@@ -2,7 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import PWARegister from "@/components/pwa-register";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
+import { Toaster, toast } from "sonner";
 import "./globals.css";
+
+toast.success("Cliente actualizado correctamente");
+toast.error("No se pudo actualizar el cliente");
+toast.warning("Revisá los datos ingresados");
+toast.info("Procesando solicitud...");
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -40,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <PWARegister />
         <PWAInstallPrompt />
+        <Toaster position="top-right" richColors closeButton duration={3000} />
         {children}
       </body>
     </html>
