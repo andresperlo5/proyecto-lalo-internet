@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import CustomerActions from "@/components/admin/customers/customer-actions";
 import {
   ArrowLeft,
   Users,
@@ -90,8 +91,10 @@ async function CustomersContent() {
 
   if (!session) redirect("/");
 
-  if (session.user.role !== "ADMIN") {
-    redirect("/dashboard/user");
+  const role = session.user.role ?? "";
+
+  if (!["ADMIN", "SUPPORT", "SELLER", "TECHNICIAN"].includes(role)) {
+    redirect("/dashboard/customer");
   }
 
   const clientes = await prisma.customer.findMany({
@@ -201,13 +204,9 @@ async function CustomersContent() {
                         </td>
 
                         <td className="px-5 py-4">
-                          <p className="text-slate-700">
-                            {cliente.email ??
-                              cliente.user?.email ??
-                              "Sin correo"}
-                          </p>
+                          <p className="text-slate-700">{cliente.email}</p>
                           <p className="mt-1 text-xs text-slate-500">
-                            {cliente.phone ?? "Sin teléfono"}
+                            {cliente.phoneCountryCode} {cliente.phoneNumber}
                           </p>
                         </td>
 
@@ -229,10 +228,18 @@ async function CustomersContent() {
                           )}
                         </td>
 
-                        <td className="whitespace-nowrap px-5 py-4">
-                          <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                            Sin definir
-                          </span>
+                        <td className="px-5 py-4">
+                          {cliente.status === "ACTIVE" && (
+                            <span className="text-green-600">Activo</span>
+                          )}
+
+                          {cliente.status === "SUSPENDED" && (
+                            <span className="text-amber-600">Suspendido</span>
+                          )}
+
+                          {cliente.status === "DISCHARGED" && (
+                            <span className="text-red-600">Dado de baja</span>
+                          )}
                         </td>
 
                         <td className="whitespace-nowrap px-5 py-4">
@@ -248,48 +255,22 @@ async function CustomersContent() {
                           }).format(cliente.createdAt)}
                         </td>
 
-                        <td className="whitespace-nowrap px-5 py-4">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              type="button"
-                              disabled
-                              title="Editar cliente"
-                              aria-label="Editar cliente"
-                              className="rounded-lg p-2 text-blue-600 opacity-50 cursor-not-allowed"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled
-                              title="Suspender cliente"
-                              aria-label="Suspender cliente"
-                              className="rounded-lg p-2 text-amber-600 opacity-50 cursor-not-allowed"
-                            >
-                              <PauseCircle className="h-4 w-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled
-                              title="Dar de baja"
-                              aria-label="Dar de baja"
-                              className="rounded-lg p-2 text-orange-600 opacity-50 cursor-not-allowed"
-                            >
-                              <UserRoundX className="h-4 w-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled
-                              title="Eliminar cliente"
-                              aria-label="Eliminar cliente"
-                              className="rounded-lg p-2 text-red-600 opacity-50 cursor-not-allowed"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
+                        <td className="px-5 py-4">
+                          <CustomerActions
+                            customer={{
+                              id: cliente.id,
+                              firstName: cliente.firstName,
+                              lastName: cliente.lastName,
+                              dni: cliente.dni,
+                              cuil: cliente.cuil,
+                              email: cliente.email,
+                              phoneCountryCode: cliente.phoneCountryCode,
+                              phoneNumber: cliente.phoneNumber,
+                              address: cliente.address,
+                              status: cliente.status,
+                            }}
+                            role={role}
+                          />
                         </td>
                       </tr>
                     ))}

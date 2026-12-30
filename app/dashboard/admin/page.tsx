@@ -17,43 +17,9 @@ import {
 
 import Navbar from "@/components/navbar";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export const instant = false;
-
-const stats = [
-  {
-    title: "Clientes",
-    value: "—",
-    description: "Total de clientes registrados",
-    icon: Users,
-    color: "text-blue-600",
-    bg: "bg-blue-50",
-  },
-  {
-    title: "Servicios activos",
-    value: "—",
-    description: "Conexiones funcionando",
-    icon: Wifi,
-    color: "text-emerald-600",
-    bg: "bg-emerald-50",
-  },
-  {
-    title: "Facturas pendientes",
-    value: "—",
-    description: "Pendientes de pago",
-    icon: ReceiptText,
-    color: "text-amber-600",
-    bg: "bg-amber-50",
-  },
-  {
-    title: "Casos abiertos",
-    value: "—",
-    description: "Solicitudes de soporte",
-    icon: Headset,
-    color: "text-violet-600",
-    bg: "bg-violet-50",
-  },
-];
 
 const quickActions = [
   {
@@ -90,6 +56,43 @@ export default async function AdminDashboardPage() {
   if (session.user.role !== "ADMIN") {
     redirect("/dashboard/user");
   }
+
+  const totalCustomers = await prisma.customer.count();
+
+  const stats = [
+    {
+      title: "Clientes",
+      value: `${totalCustomers}`,
+      description: "Total de clientes registrados",
+      icon: Users,
+      color: "text-blue-600",
+      bg: "bg-blue-50",
+    },
+    {
+      title: "Servicios activos",
+      value: "—",
+      description: "Conexiones funcionando",
+      icon: Wifi,
+      color: "text-emerald-600",
+      bg: "bg-emerald-50",
+    },
+    {
+      title: "Facturas pendientes",
+      value: "—",
+      description: "Pendientes de pago",
+      icon: ReceiptText,
+      color: "text-amber-600",
+      bg: "bg-amber-50",
+    },
+    {
+      title: "Casos abiertos",
+      value: "—",
+      description: "Solicitudes de soporte",
+      icon: Headset,
+      color: "text-violet-600",
+      bg: "bg-violet-50",
+    },
+  ];
 
   return (
     <>
