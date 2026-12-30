@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import CustomerActions from "@/components/admin/customers/customer-actions";
+import { getCustomersForUser } from "@/lib/services/customer.service";
 import {
   ArrowLeft,
   Users,
@@ -17,7 +18,6 @@ import {
 
 import Navbar from "@/components/navbar";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 
 export default function CustomersPage() {
   return (
@@ -97,14 +97,7 @@ async function CustomersContent() {
     redirect("/dashboard/customer");
   }
 
-  const clientes = await prisma.customer.findMany({
-    include: {
-      user: true,
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+  const clientes = await getCustomersForUser(session.user.id, role);
 
   return (
     <>
@@ -270,6 +263,8 @@ async function CustomersContent() {
                               status: cliente.status,
                             }}
                             role={role}
+                            userId={cliente.user?.id ?? null}
+                            userRole={cliente.user?.role ?? null}
                           />
                         </td>
                       </tr>

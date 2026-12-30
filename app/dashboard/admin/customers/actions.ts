@@ -6,26 +6,14 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/auth/authorization";
+import { isStaffRole } from "@/lib/auth/authorization";
+import { canAccessCustomer } from "@/lib/auth/resource-access";
 
-type CustomerStatus = "ACTIVE" | "SUSPENDED" | "DISCHARGED";
-
-type CustomerUpdateInput = {
-  id: string;
-  firstName: string;
-  lastName: string;
-  dni: string;
-  cuil: string;
-  email: string;
-  phoneCountryCode: string;
-  phoneNumber: string;
-  address: string;
-};
+import { customerStatusSchema } from "@/lib/validations/customer.schema";
 
 const CUSTOMER_STATUS_BAN_PREFIX = "CUSTOMER_STATUS:";
 
-async function getAuthorizedSession(
-  permission: "customer:update" | "customer:manage-status",
-) {
+async function getAuthorizedSession(permission: "customer:manage-status") {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -45,132 +33,131 @@ async function getAuthorizedSession(
   return { session };
 }
 
-export async function updateCustomer(input: CustomerUpdateInput) {
-  const authorization = await getAuthorizedSession("customer:update");
+export async function updateCustomer(_input: unknown) {
+  return {
+    success: false,
+    message: "Los datos personales del abonado son de solo lectura.",
+  };
+}
 
-  if ("error" in authorization) {
-    return { success: false, message: authorization.error };
-  }
+type UserRole = "ADMIN" | "SUPPORT" | "SELLER" | "TECHNICIAN" | "CUSTOMER";
 
-  const {
-    id,
-    firstName,
-    lastName,
-    dni,
-    cuil,
-    email,
-    phoneCountryCode,
-    phoneNumber,
-    address,
-  } = input;
+const VALID_USER_ROLES: UserRole[] = [
+  "ADMIN",
+  "SUPPORT",
+  "SELLER",
+  "TECHNICIAN",
+  "CUSTOMER",
+];
 
-  if (
-    !id ||
-    !firstName.trim() ||
-    !lastName.trim() ||
-    !dni.trim() ||
-    !cuil.trim() ||
-    !email.trim() ||
-    !phoneCountryCode.trim() ||
-    !phoneNumber.trim() ||
-    !address.trim()
-  ) {
+export async function updateUserRole(userId: string, role: string) {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (!session) {
     return {
       success: false,
-      message: "Todos los campos son obligatorios.",
+      message: "No tenés una sesión activa.",
     };
   }
 
-  if (!/^\d{11}$/.test(cuil)) {
+  if (session.user.role !== "ADMIN") {
     return {
       success: false,
-      message: "El CUIL debe contener 11 dígitos.",
+      message: "No tenés permisos para cambiar roles.",
     };
   }
 
-  if (!/^\d+$/.test(dni)) {
+  if (!userId.trim() || !VALID_USER_ROLES.includes(role as UserRole)) {
     return {
       success: false,
-      message: "El DNI debe contener solamente números.",
+      message: "Los datos enviados no son válidos.",
     };
   }
-
-  const normalizedEmail = email.trim().toLowerCase();
 
   try {
-    await prisma.$transaction(async (tx) => {
-      const customer = await tx.customer.findUnique({
-        where: { id },
-        select: { userId: true },
-      });
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
 
-      if (!customer) {
-        throw new Error("CUSTOMER_NOT_FOUND");
-      }
+    if (!user) {
+      return {
+        success: false,
+        message: "No se encontró la cuenta del usuario.",
+      };
+    }
 
-      await tx.customer.update({
-        where: { id },
-        data: {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          dni: dni.trim(),
-          cuil: cuil.trim(),
-          email: normalizedEmail,
-          phoneCountryCode: phoneCountryCode.trim(),
-          phoneNumber: phoneNumber.trim(),
-          address: address.trim(),
-        },
-      });
-
-      if (customer.userId) {
-        await tx.user.update({
-          where: { id: customer.userId },
-          data: {
-            name: `${firstName.trim()} ${lastName.trim()}`,
-            email: normalizedEmail,
-          },
-        });
-      }
+    await prisma.user.update({
+      where: { id: userId },
+      data: { role },
     });
 
     revalidatePath("/dashboard/admin/customers");
 
     return {
       success: true,
-      message: "Abonado actualizado correctamente.",
+      message: "Rol actualizado correctamente.",
     };
   } catch (error) {
-    console.error("updateCustomer:", error);
+    console.error("updateUserRole:", error);
 
     return {
       success: false,
-      message:
-        "No se pudo actualizar el abonado. Verificá que el CUIL y correo no estén registrados.",
+      message: "No se pudo actualizar el rol.",
     };
   }
 }
 
-export async function changeCustomerStatus(
-  customerId: string,
-  status: CustomerStatus,
-) {
+export async function changeCustomerStatus(customerId: string, status: string) {
   const authorization = await getAuthorizedSession("customer:manage-status");
+
+  const validation = customerStatusSchema.safeParse({
+    customerId,
+    status,
+  });
+
+  if (!validation.success) {
+    return {
+      success: false,
+      message: validation.error.issues[0]?.message ?? "Datos inválidos.",
+    };
+  }
+
+  const validatedCustomerId = validation.data.customerId;
+  const validatedStatus = validation.data.status;
 
   if ("error" in authorization) {
     return { success: false, message: authorization.error };
   }
 
-  if (!["ACTIVE", "SUSPENDED", "DISCHARGED"].includes(status)) {
+  const role = authorization.session.user.role;
+
+  if (!role || !isStaffRole(role)) {
     return {
       success: false,
-      message: "Estado de abonado inválido.",
+      message: "No tenés permisos para acceder a este abonado.",
+    };
+  }
+
+  const hasAccess = await canAccessCustomer({
+    userId: authorization.session.user.id,
+    role,
+    customerId: validatedCustomerId,
+  });
+
+  if (!hasAccess) {
+    return {
+      success: false,
+      message: "No tenés permisos para cambiar el estado de este abonado.",
     };
   }
 
   try {
     await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({
-        where: { id: customerId },
+        where: { id: validatedCustomerId },
         include: { user: true },
       });
 
@@ -179,33 +166,33 @@ export async function changeCustomerStatus(
       }
 
       await tx.customer.update({
-        where: { id: customerId },
-        data: { status },
+        where: { id: customer.id },
+        data: {
+          status: validatedStatus,
+        },
       });
 
       if (!customer.user) return;
 
-      if (status === "SUSPENDED" || status === "DISCHARGED") {
-        // No sobrescribir un bloqueo de seguridad independiente.
+      if (validatedStatus === "SUSPENDED" || validatedStatus === "DISCHARGED") {
         if (!customer.user.banned) {
           await tx.user.update({
             where: { id: customer.user.id },
             data: {
               banned: true,
-              banReason: `${CUSTOMER_STATUS_BAN_PREFIX}${status}`,
+              banReason: `${CUSTOMER_STATUS_BAN_PREFIX}${validatedStatus}`,
               banExpires: null,
             },
           });
         }
 
-        // Invalidar todas las sesiones activas.
         await tx.session.deleteMany({
           where: { userId: customer.user.id },
         });
       }
 
       if (
-        status === "ACTIVE" &&
+        validatedStatus === "ACTIVE" &&
         customer.user.banned &&
         customer.user.banReason?.startsWith(CUSTOMER_STATUS_BAN_PREFIX)
       ) {
@@ -225,9 +212,9 @@ export async function changeCustomerStatus(
     return {
       success: true,
       message:
-        status === "ACTIVE"
+        validatedStatus === "ACTIVE"
           ? "Abonado reactivado correctamente."
-          : status === "SUSPENDED"
+          : validatedStatus === "SUSPENDED"
             ? "Abonado suspendido correctamente."
             : "Abonado dado de baja correctamente.",
     };
