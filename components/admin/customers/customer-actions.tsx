@@ -47,6 +47,11 @@ export default function CustomerActions({
   async function handleEdit() {
     const result = await Swal.fire({
       title: "Editar abonado",
+      width: "min(520px, calc(100vw - 24px))",
+      customClass: {
+        popup: "customer-edit-popup",
+        htmlContainer: "customer-edit-html",
+      },
       html: `
         <div class="space-y-3 text-left">
           <input id="firstName" class="swal2-input" placeholder="Nombre" value="${escapeHtml(customer.firstName)}">
